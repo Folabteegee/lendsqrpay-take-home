@@ -32,13 +32,16 @@ export async function setWalletBalance(id: number, balance: number, conn: Knex.T
   await conn('wallets').where({ id }).update({ balance });
 }
 
-export function findWalletOwner(walletId: number, conn: Executor = db) {
+export interface WalletOwner {
+  wallet_id: number;
+  first_name: string;
+  last_name: string;
+  account_number: string;
+}
+
+export function findWalletOwners(walletIds: number[], conn: Executor = db): Promise<WalletOwner[]> {
   return conn('wallets as w')
     .join('users as u', 'u.id', 'w.user_id')
-    .where('w.id', walletId)
-    .first<{ first_name: string; last_name: string; account_number: string } | undefined>(
-      'u.first_name',
-      'u.last_name',
-      'w.account_number',
-    );
+    .whereIn('w.id', walletIds)
+    .select('w.id as wallet_id', 'u.first_name', 'u.last_name', 'w.account_number');
 }

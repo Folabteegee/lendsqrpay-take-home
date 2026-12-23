@@ -41,26 +41,35 @@ export interface LedgerPageQuery {
 }
 
 export async function listLedgerEntries({ walletId, page, limit, sort }: LedgerPageQuery) {
-  const rows = await db<LedgerEntryRow>('ledger_entries as le')
-    .where('le.wallet_id', walletId)
+  // Finding the page touches only the index, so deep pages do not read every row they skip.
+  const ids = db('ledger_entries')
+    .where('wallet_id', walletId)
     .orderBy([
-      { column: 'le.created_at', order: sort },
-      { column: 'le.id', order: sort },
+      { column: 'created_at', order: sort },
+      { column: 'id', order: sort },
     ])
     .limit(limit)
     .offset((page - 1) * limit)
-    .select(
-      'le.id',
-      'le.direction',
-      'le.amount',
-      'le.category',
-      'le.reference',
-      'le.counterparty_wallet_id',
-      'le.narration',
-      'le.created_at',
-    );
+    .select('id')
+    .as('page');
 
-  const countRow = await db('ledger_entries').where('wallet_id', walletId).count<{ total: number }[]>({ total: '*' });
+  const [rows, countRow] = await Promise.all([
+    db<LedgerEntryRow>('ledger_entries as le')
+      .join(ids, 'page.id', 'le.id')
+      .select(
+        'le.id',
+        'le.direction',
+        'le.amount',
+        'le.category',
+        'le.reference',
+        'le.counterparty_wallet_id',
+        'le.narration',
+        'le.created_at',
+      ),
+    db('ledger_entries').where('wallet_id', walletId).count<{ total: number }[]>({ total: '*' }),
+  ]);
 
+  const direction = sort === 'asc' ? 1 : -1;
+  rows.sort((a, b) => direction * (a.created_at.getTime() - b.created_at.getTime() || a.id - b.id)); // a join has no order
   return { rows, total: Number(countRow[0]?.total ?? 0) };
 }
