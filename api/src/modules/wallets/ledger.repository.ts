@@ -1,4 +1,5 @@
-import { db, type Executor } from '../../db/knex';
+import type { Knex } from 'knex';
+import { db } from '../../db/knex';
 
 export type LedgerCategory =
   | 'funding'
@@ -23,7 +24,7 @@ export interface LedgerEntryRow extends Required<LedgerEntryInput> {
   created_at: Date;
 }
 
-export async function insertLedgerEntries(entries: LedgerEntryInput[], conn: Executor = db): Promise<void> {
+export async function insertLedgerEntries(entries: LedgerEntryInput[], conn: Knex.Transaction): Promise<void> {
   if (entries.length === 0) {
     return;
   }

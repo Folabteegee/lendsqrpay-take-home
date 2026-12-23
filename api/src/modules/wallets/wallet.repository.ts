@@ -1,3 +1,4 @@
+import type { Knex } from 'knex';
 import { db, type Executor } from '../../db/knex';
 
 export interface WalletRow {
@@ -23,11 +24,11 @@ export function findWalletByAccountNumber(accountNumber: string, conn: Executor 
   return conn<WalletRow>('wallets').where({ account_number: accountNumber }).first();
 }
 
-export async function creditWallet(id: number, amount: number, conn: Executor = db): Promise<void> {
+export async function creditWallet(id: number, amount: number, conn: Knex.Transaction): Promise<void> {
   await conn('wallets').where({ id }).increment('balance', amount);
 }
 
-export async function setWalletBalance(id: number, balance: number, conn: Executor = db): Promise<void> {
+export async function setWalletBalance(id: number, balance: number, conn: Knex.Transaction): Promise<void> {
   await conn('wallets').where({ id }).update({ balance });
 }
 
