@@ -20,7 +20,9 @@ const show = (status: AutoRepayStatus) =>
   );
 
 describe('AutoRepayToggle', () => {
-  beforeEach(() => vi.mocked(api.put).mockReset());
+  beforeEach(() => {
+    vi.mocked(api.put).mockReset(); // braces matter: a returned function would run as clean-up
+  });
 
   it('shows the date, Lagos time and amount of the next attempt before turning on', async () => {
     vi.mocked(api.put).mockResolvedValue({ data: { enabled: true, nextAttempt: planned } });

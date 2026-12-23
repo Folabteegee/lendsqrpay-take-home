@@ -24,7 +24,9 @@ const show = (status = idle) => {
 };
 
 describe('AttemptTimeline', () => {
-  beforeEach(() => vi.mocked(api.get).mockReset());
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset(); // braces matter: a returned function would run as clean-up
+  });
   afterEach(() => vi.useRealTimers());
 
   it('shows a loading state, then every attempt, newest first', async () => {
