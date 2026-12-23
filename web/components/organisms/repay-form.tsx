@@ -10,10 +10,15 @@ import { useRepayLoan } from '@/hooks/use-loans';
 import { formatNaira } from '@/lib/format';
 import type { LoanDetail } from '@/lib/types';
 
+function suggestAmount(loan: LoanDetail): number {
+  const next = loan.schedule.find((instalment) => instalment.status !== 'paid');
+  return next ? next.amount - next.amountPaid : loan.outstanding;
+}
+
 export function RepayForm({ loan }: { loan: LoanDetail }) {
   const repay = useRepayLoan(loan.id);
   const nextInstalment = loan.schedule.find((instalment) => instalment.status !== 'paid');
-  const suggested = nextInstalment ? nextInstalment.amount - nextInstalment.amountPaid : loan.outstanding;
+  const suggested = suggestAmount(loan);
   const [amount, setAmount] = useState(suggested.toFixed(2));
   const [error, setError] = useState<string>();
 
@@ -30,7 +35,10 @@ export function RepayForm({ loan }: { loan: LoanDetail }) {
     }
     setError(undefined);
     repay.mutate(Math.round(value * 100) / 100, {
-      onSuccess: (result) => toast.success(`Repayment of ${formatNaira(result.amount)} received`),
+      onSuccess: (result) => {
+        toast.success(`Repayment of ${formatNaira(result.amount)} received`);
+        setAmount(suggestAmount(result.loan).toFixed(2));
+      },
       onError: (mutationError) => toast.error(mutationError.message),
     });
   };
