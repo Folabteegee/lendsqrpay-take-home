@@ -29,7 +29,16 @@ const schema = z.object({
   OVERDUE_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
 });
 
-const env = schema.parse(process.env);
+const env = schema
+  .refine((value) => value.NODE_ENV !== 'production' || Boolean(value.JWT_SECRET), {
+    path: ['JWT_SECRET'],
+    message: 'is required in production: without it anyone can sign a token',
+  })
+  .refine((value) => value.NODE_ENV !== 'production' || Boolean(value.PROVIDER_WEBHOOK_SECRET), {
+    path: ['PROVIDER_WEBHOOK_SECRET'],
+    message: 'is required in production: without it anyone can credit a wallet',
+  })
+  .parse(process.env);
 
 export const config = {
   env: env.NODE_ENV,
