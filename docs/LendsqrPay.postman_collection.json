@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "LendsqrPay",
-    "description": "Run \"Log in\" first: it stores the token. \"List loans\" stores the id of the open loan. Set baseUrl to the hosted address followed by /_api. The Auto-repay requests need AUTO_REPAY_ENABLED=true.",
+    "description": "Run \"Log in\" first: it stores the token. \"List loans\" stores the id of the open loan. baseUrl points at the live site; use http://localhost:4000 for a local API. The Auto-repay requests need AUTO_REPAY_ENABLED=true.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -17,7 +17,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:4000"
+      "value": "https://taiwo-lendsqrpay.up.railway.app/_api"
     },
     {
       "key": "token",
