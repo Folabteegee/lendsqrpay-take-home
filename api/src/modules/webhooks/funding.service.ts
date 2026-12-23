@@ -2,7 +2,7 @@ import { inTransaction } from '../../db/transaction';
 import { isPastDue } from '../../lib/dates';
 import { logger } from '../../lib/logger';
 import { roundMoney } from '../../lib/money';
-import { parseSchedule } from '../loans/loan.presenter';
+import { readSchedule } from '../loans/loan.presenter';
 import type { LoanRow } from '../loans/loan.types';
 import { settleLoan } from '../repayments/repayment.service';
 import { insertLedgerEntries } from '../wallets/ledger.repository';
@@ -69,7 +69,7 @@ export async function processFundingEvent(payload: FundingWebhookPayload): Promi
 
     const funded = await lockWalletById(wallet.id, trx);
     const arrears = roundMoney(
-      parseSchedule(overdueLoan.schedule)
+      readSchedule(overdueLoan)
         .filter((instalment) => instalment.status !== 'paid' && isPastDue(instalment.dueDate))
         .reduce((total, instalment) => total + (instalment.amount - instalment.amountPaid), 0),
     );

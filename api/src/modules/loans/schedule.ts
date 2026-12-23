@@ -41,20 +41,68 @@ export function buildRepaymentSchedule({
   tenureMonths: number;
   startDate: Date;
 }): Instalment[] {
-  const totalKobo = toKobo(principal) + toKobo(interest);
-  const instalmentKobo = Math.round(totalKobo / tenureMonths);
-  const principalKobo = Math.round(toKobo(principal) / tenureMonths);
+  const amounts = splitEvenly(toKobo(principal) + toKobo(interest), tenureMonths);
+  const principals = splitEvenly(toKobo(principal), tenureMonths);
 
-  return Array.from({ length: tenureMonths }, (_, index) => ({
-    number: index + 1,
-    dueDate: toDateString(addMonths(startDate, index + 1)),
-    principal: fromKobo(principalKobo),
-    interest: fromKobo(instalmentKobo - principalKobo),
-    amount: fromKobo(instalmentKobo),
-    amountPaid: 0,
-    status: 'pending' as const,
-    paidAt: null,
-  }));
+  return amounts.map((amount, index) => {
+    const principalPart = principals[index] as number;
+    return {
+      number: index + 1,
+      dueDate: toDateString(addMonths(startDate, index + 1)),
+      principal: fromKobo(principalPart),
+      interest: fromKobo(amount - principalPart),
+      amount: fromKobo(amount),
+      amountPaid: 0,
+      status: 'pending' as const,
+      paidAt: null,
+    };
+  });
+}
+
+/** Every part is rounded half up except the last, which takes whatever is left so the parts add up exactly. */
+function splitEvenly(totalKobo: number, parts: number): number[] {
+  const part = Math.round(totalKobo / parts);
+  return Array.from({ length: parts }, (_, index) => (index < parts - 1 ? part : totalKobo - part * (parts - 1)));
+}
+
+/**
+ * Repairs a schedule written before the split was exact. The loan's own totals are what the borrower agreed to, so the
+ * last instalment absorbs the difference and the amount paid so far is laid over the instalments again, oldest first.
+ * Returns the same array when there is nothing to repair.
+ */
+export function reconcileSchedule(
+  schedule: Instalment[],
+  loan: { principal: number; total_repayable: number; amount_paid: number },
+): Instalment[] {
+  const last = schedule.at(-1);
+  const sum = (pick: (instalment: Instalment) => number) => schedule.reduce((total, item) => total + toKobo(pick(item)), 0);
+  const amountGap = toKobo(loan.total_repayable) - sum((item) => item.amount);
+  const principalGap = toKobo(loan.principal) - sum((item) => item.principal);
+  if (!last || (amountGap === 0 && principalGap === 0)) {
+    return schedule;
+  }
+
+  const amount = toKobo(last.amount) + amountGap;
+  const principal = toKobo(last.principal) + principalGap;
+  const repaired = [
+    ...schedule.slice(0, -1),
+    { ...last, amount: fromKobo(amount), principal: fromKobo(principal), interest: fromKobo(amount - principal) },
+  ];
+
+  let paid = toKobo(loan.amount_paid);
+  let paidAt: string | null = null;
+  return repaired.map((instalment) => {
+    const applied = Math.min(paid, toKobo(instalment.amount));
+    paid -= applied;
+    const settled = applied === toKobo(instalment.amount);
+    paidAt = instalment.paidAt ?? paidAt;
+    return {
+      ...instalment,
+      amountPaid: fromKobo(applied),
+      status: settled ? ('paid' as const) : applied > 0 ? ('partially_paid' as const) : ('pending' as const),
+      paidAt: settled ? paidAt : null,
+    };
+  });
 }
 
 export function outstandingOnSchedule(schedule: Instalment[]): number {

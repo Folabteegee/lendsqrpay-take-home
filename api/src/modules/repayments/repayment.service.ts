@@ -6,7 +6,7 @@ import { BusinessRuleError, NotFoundError } from '../../lib/errors';
 import { generateReference } from '../../lib/ids';
 import { roundMoney } from '../../lib/money';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { presentLoanDetail, parseSchedule } from '../loans/loan.presenter';
+import { presentLoanDetail, readSchedule } from '../loans/loan.presenter';
 import type { LoanRow } from '../loans/loan.types';
 import { allocateRepayment, nextDueDate } from '../loans/schedule';
 import type { RepaymentInput } from '../loans/loan.schemas';
@@ -23,7 +23,7 @@ export async function settleLoan(
   source: RepaymentSource,
 ): Promise<string> {
   const paidAt = clock.now();
-  const { schedule } = allocateRepayment(parseSchedule(loan.schedule), amount, paidAt);
+  const { schedule } = allocateRepayment(readSchedule(loan), amount, paidAt);
   const amountPaid = roundMoney(loan.amount_paid + amount);
   const fullyRepaid = amountPaid >= loan.total_repayable;
   const upcoming = nextDueDate(schedule);
