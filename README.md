@@ -55,8 +55,11 @@ npm run dev                   # http://localhost:3000
 ### Everything on one host, without Docker
 
 `deploy/start.mjs` runs 2 API instances, 2 workers and the dashboard behind one port, and applies the expand migrations
-first. `railway.json` and `render.yaml` use it. `SEED_IF_EMPTY=true` loads the sample data into a
-new database. The API is reachable under `/_api`, for example `/_api/health/ready`.
+first. `SEED_IF_EMPTY=true` loads the sample data into a new database.
+
+The live copy is at **https://taiwo-lendsqrpay.up.railway.app** (sign in as `tunde@lendsqrpay.test`, `Password123!`). It runs
+on Railway with MySQL 8.4 and Redis: build `npm run build`, start `npm start`, health check `/_health`, which passes only when
+the dashboard and both API instances answer. It uses the simulated Karma API. `render.yaml` holds the same setup for Render. The API is reachable under `/_api`, for example `/_api/health/ready`.
 
 ```bash
 npm --prefix api ci && npm --prefix api run build
