@@ -27,12 +27,20 @@ export async function getLoan(user: AuthenticatedUser, loanId: number) {
 }
 
 export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanInput) {
-  const karma = await checkKarma(user.email);
-  if (karma.blacklisted) {
+  const borrower = await db('users').where({ id: user.id }).first<{ email: string; phone: string } | undefined>('email', 'phone');
+  if (!borrower) {
+    throw new NotFoundError('User');
+  }
+  const checks = await Promise.all([checkKarma(borrower.email), checkKarma(borrower.phone)]);
+  if (checks.some((karma) => karma.blacklisted)) {
     throw new ForbiddenError('We are unable to offer you a loan at this time');
   }
 
   const loanId = await db.transaction(async (trx) => {
+    // Locking the wallet first makes applications from one borrower queue up. The check below then runs on a snapshot
+    // taken after the lock, so it sees a loan that a simultaneous application has just created.
+    const wallet = await lockWalletById(user.walletId, trx);
+
     const openLoan = await trx<LoanRow>('loans')
       .where('user_id', user.id)
       .whereIn('status', ['active', 'overdue'])
@@ -41,7 +49,6 @@ export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanI
       throw new ConflictError('ACTIVE_LOAN_EXISTS', 'You already have a loan that is not fully repaid');
     }
 
-    const wallet = await lockWalletById(user.walletId, trx);
     if (!wallet || wallet.status !== 'active') {
       throw new BusinessRuleError('WALLET_UNAVAILABLE', 'Your wallet cannot receive a disbursement right now');
     }
@@ -86,6 +93,12 @@ export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanI
     );
 
     return Number(id);
+  }).catch((error: { code?: string; sqlMessage?: string }) => {
+    // Only reachable while the previous version, which does not take the wallet lock first, is still being drained.
+    if (error.code === 'ER_DUP_ENTRY' && error.sqlMessage?.includes('uq_loans_one_open_per_user')) {
+      throw new ConflictError('ACTIVE_LOAN_EXISTS', 'You already have a loan that is not fully repaid');
+    }
+    throw error;
   });
 
   return getLoan(user, loanId);
