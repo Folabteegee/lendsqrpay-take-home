@@ -76,6 +76,7 @@ export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanI
       schedule: JSON.stringify(terms.schedule),
       next_due_date: nextDueDate(terms.schedule),
       disbursed_at: disbursedAt,
+      created_at: disbursedAt,
     });
 
     await creditWallet(wallet.id, roundMoney(terms.principal), trx);

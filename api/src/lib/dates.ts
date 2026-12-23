@@ -20,6 +20,14 @@ export function parseDateString(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
 }
 
+const businessDay = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** The Lagos calendar day an instant falls on, as YYYY-MM-DD. These strings sort and compare correctly. */
+export function businessDate(at: Date = clock.now()): string {
+  return businessDay.format(at);
+}
+
+/** An instalment is late from the start of the Lagos day after its due date. */
 export function isPastDue(dueDate: string, now: Date = clock.now()): boolean {
-  return parseDateString(dueDate).getTime() < now.getTime();
+  return dueDate < businessDate(now);
 }

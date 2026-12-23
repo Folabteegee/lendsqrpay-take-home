@@ -65,6 +65,7 @@ export async function createTransfer(
     throw new BusinessRuleError('INSUFFICIENT_FUNDS', 'Your balance is too low for this transfer');
   }
 
+  const createdAt = clock.now();
   const reference = generateReference('TRF');
   const balanceAfter = roundMoney(sender.balance - totalDebit);
 
@@ -112,6 +113,7 @@ export async function createTransfer(
     fee,
     narration,
     status: 'completed',
+    created_at: createdAt,
   });
 
   return {
@@ -122,6 +124,6 @@ export async function createTransfer(
     recipient: { accountNumber: receiver.account_number },
     narration,
     balanceAfter,
-    createdAt: clock.now().toISOString(),
+    createdAt: createdAt.toISOString(),
   };
 }

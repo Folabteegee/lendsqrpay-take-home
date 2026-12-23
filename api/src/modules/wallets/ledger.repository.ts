@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { db } from '../../db/knex';
+import { clock } from '../../lib/clock';
 
 export type LedgerCategory =
   | 'funding'
@@ -28,7 +29,8 @@ export async function insertLedgerEntries(entries: LedgerEntryInput[], conn: Kne
   if (entries.length === 0) {
     return;
   }
-  await conn('ledger_entries').insert(entries);
+  const createdAt = clock.now();
+  await conn('ledger_entries').insert(entries.map((entry) => ({ ...entry, created_at: createdAt })));
 }
 
 export interface LedgerPageQuery {

@@ -1,4 +1,4 @@
-import { addMonths, toDateString } from '../../lib/dates';
+import { addMonths, businessDate, parseDateString, toDateString } from '../../lib/dates';
 import { fromKobo, roundMoney, toKobo } from '../../lib/money';
 import type { Instalment } from './loan.types';
 
@@ -43,12 +43,13 @@ export function buildRepaymentSchedule({
 }): Instalment[] {
   const amounts = splitEvenly(toKobo(principal) + toKobo(interest), tenureMonths);
   const principals = splitEvenly(toKobo(principal), tenureMonths);
+  const firstDay = parseDateString(businessDate(startDate));
 
   return amounts.map((amount, index) => {
     const principalPart = principals[index] as number;
     return {
       number: index + 1,
-      dueDate: toDateString(addMonths(startDate, index + 1)),
+      dueDate: toDateString(addMonths(firstDay, index + 1)),
       principal: fromKobo(principalPart),
       interest: fromKobo(amount - principalPart),
       amount: fromKobo(amount),
