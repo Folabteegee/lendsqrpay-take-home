@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { db } from '../../db/knex';
+import { inTransaction } from '../../db/transaction';
 import { clock } from '../../lib/clock';
 import { toDateString } from '../../lib/dates';
 import { BusinessRuleError, NotFoundError } from '../../lib/errors';
@@ -61,7 +61,7 @@ export async function settleLoan(
 }
 
 export async function repayLoan(user: AuthenticatedUser, loanId: number, input: RepaymentInput) {
-  return db.transaction(async (trx) => {
+  return inTransaction(async (trx) => {
     const loan = await trx<LoanRow>('loans').where({ id: loanId, user_id: user.id }).forUpdate().first();
     if (!loan) {
       throw new NotFoundError('Loan');

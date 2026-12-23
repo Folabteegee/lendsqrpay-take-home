@@ -1,5 +1,6 @@
 import { config } from '../../config';
 import { db } from '../../db/knex';
+import { inTransaction } from '../../db/transaction';
 import { checkKarma } from '../../integrations/adjutor/karma.client';
 import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
 import { generateReference } from '../../lib/ids';
@@ -36,7 +37,7 @@ export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanI
     throw new ForbiddenError('We are unable to offer you a loan at this time');
   }
 
-  const loanId = await db.transaction(async (trx) => {
+  const loanId = await inTransaction(async (trx) => {
     // Locking the wallet first makes applications from one borrower queue up. The check below then runs on a snapshot
     // taken after the lock, so it sees a loan that a simultaneous application has just created.
     const wallet = await lockWalletById(user.walletId, trx);

@@ -1,4 +1,4 @@
-import { db } from '../../db/knex';
+import { inTransaction } from '../../db/transaction';
 import { isPastDue } from '../../lib/dates';
 import { logger } from '../../lib/logger';
 import { roundMoney } from '../../lib/money';
@@ -16,12 +16,22 @@ export type FundingOutcome = 'credited' | 'credited_and_collected' | 'duplicate'
 export async function processFundingEvent(payload: FundingWebhookPayload): Promise<FundingOutcome> {
   const { data } = payload;
 
-  return db.transaction(async (trx) => {
+  return inTransaction(async (trx) => {
     const wallet = await findWalletByAccountNumber(data.accountNumber, trx);
     if (!wallet) {
       logger.warn({ reference: data.reference }, 'funding event for unknown account');
       return 'unknown_account';
     }
+
+    // Same order as a manual repayment: loan, then wallet. Both locks come before the insert below, because its foreign
+    // key takes a shared lock on the wallet row, which is what used to deadlock with repayments.
+    const [candidate] = await trx<LoanRow>('loans')
+      .where({ wallet_id: wallet.id, status: 'overdue' })
+      .orderBy('next_due_date', 'asc')
+      .limit(1)
+      .select('id');
+    const overdueLoan = candidate ? await trx<LoanRow>('loans').where({ id: candidate.id }).forUpdate().first() : undefined;
+    await lockWalletById(wallet.id, trx);
 
     const inserted = await trx('funding_events')
       .insert({
@@ -53,11 +63,6 @@ export async function processFundingEvent(payload: FundingWebhookPayload): Promi
       trx,
     );
 
-    const overdueLoan = await trx<LoanRow>('loans')
-      .where({ wallet_id: wallet.id, status: 'overdue' })
-      .orderBy('next_due_date', 'asc')
-      .forUpdate()
-      .first();
     if (!overdueLoan) {
       return 'credited';
     }
