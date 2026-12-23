@@ -3,6 +3,7 @@
 LendsqrPay is a wallet and consumer loan service. Borrowers hold an NGN wallet, send money to other LendsqrPay accounts, take short loans that are paid straight into the wallet, and repay them from the wallet balance.
 
 **For reviewers:** [FIXES.md](FIXES.md) covers tickets LP-101 to LP-110. [DESIGN.md](DESIGN.md) covers late fees and Auto-repay.
+The [Postman collection](docs/LendsqrPay.postman_collection.json) covers every endpoint.
 [Design decisions](#design-decisions), the [database design](#database-design) and the [load test](#auto-repay-load-test) are below.
 
 This repository holds the whole product:
