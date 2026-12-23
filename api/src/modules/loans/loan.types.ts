@@ -9,6 +9,12 @@ export interface Instalment {
   amountPaid: number;
   status: InstalmentStatus;
   paidAt: string | null;
+  /**
+   * Late fees sit beside amountPaid, not in it: the previous version closes an instalment when amountPaid reaches amount,
+   * and copies fields it does not know when it rewrites the schedule. Missing means none.
+   */
+  lateFee?: number;
+  lateFeePaid?: number;
 }
 
 export type LoanStatus = 'active' | 'overdue' | 'closed';
@@ -23,6 +29,10 @@ export interface LoanRow {
   interest: number;
   total_repayable: number;
   amount_paid: number;
+  /** amount_paid covers principal and interest only. Late fees are tracked in the two columns below. */
+  late_fees: number;
+  late_fees_paid: number;
+  late_fees_accrued_on: string | Date | null;
   tenure_months: number;
   status: LoanStatus;
   schedule: Instalment[] | string;

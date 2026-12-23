@@ -1,10 +1,11 @@
 import { inTransaction } from '../../db/transaction';
 import { clock } from '../../lib/clock';
-import { isPastDue } from '../../lib/dates';
+import { addDays, businessDate } from '../../lib/dates';
 import { logger } from '../../lib/logger';
 import { roundMoney } from '../../lib/money';
-import { readSchedule } from '../loans/loan.presenter';
+import { lockCurrentLoan } from '../loans/loan.repository';
 import type { LoanRow } from '../loans/loan.types';
+import { dueBy } from '../loans/schedule';
 import { settleLoan } from '../repayments/repayment.service';
 import { insertLedgerEntries } from '../wallets/ledger.repository';
 import { creditWallet, findWalletByAccountNumber, lockWalletById } from '../wallets/wallet.repository';
@@ -27,11 +28,13 @@ export async function processFundingEvent(payload: FundingWebhookPayload): Promi
     // Same order as a manual repayment: loan, then wallet. Both locks come before the insert below, because its foreign
     // key takes a shared lock on the wallet row, which is what used to deadlock with repayments.
     const [candidate] = await trx<LoanRow>('loans')
-      .where({ wallet_id: wallet.id, status: 'overdue' })
+      .where({ wallet_id: wallet.id })
+      .whereNot('status', 'closed')
+      .where('next_due_date', '<', businessDate())
       .orderBy('next_due_date', 'asc')
       .limit(1)
       .select('id');
-    const overdueLoan = candidate ? await trx<LoanRow>('loans').where({ id: candidate.id }).forUpdate().first() : undefined;
+    const overdueLoan = candidate ? await lockCurrentLoan(trx, { id: candidate.id }) : undefined;
     await lockWalletById(wallet.id, trx);
 
     const inserted = await trx('funding_events')
@@ -70,11 +73,7 @@ export async function processFundingEvent(payload: FundingWebhookPayload): Promi
     }
 
     const funded = await lockWalletById(wallet.id, trx);
-    const arrears = roundMoney(
-      readSchedule(overdueLoan)
-        .filter((instalment) => instalment.status !== 'paid' && isPastDue(instalment.dueDate))
-        .reduce((total, instalment) => total + (instalment.amount - instalment.amountPaid), 0),
-    );
+    const arrears = dueBy(overdueLoan.schedule, addDays(businessDate(), -1));
     const collectable = roundMoney(Math.min(funded?.balance ?? 0, arrears));
     if (!funded || collectable <= 0) {
       return 'credited';

@@ -1,11 +1,13 @@
 import { config } from './config';
 import { db } from './db/knex';
 import { logger } from './lib/logger';
+import { accrueLateFees } from './jobs/accrue-late-fees';
 import { markOverdueLoans } from './jobs/mark-overdue-loans';
 
 async function sweep(): Promise<void> {
   try {
     await markOverdueLoans();
+    await accrueLateFees();
   } catch (error) {
     logger.error({ err: error }, 'overdue sweep failed');
   }

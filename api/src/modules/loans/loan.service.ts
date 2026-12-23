@@ -16,7 +16,8 @@ import { clock } from '../../lib/clock';
 
 export async function listLoans(user: AuthenticatedUser) {
   const loans = await db<LoanRow>('loans').where('user_id', user.id).orderBy('created_at', 'desc');
-  return loans.map(presentLoanSummary);
+  const now = clock.now();
+  return loans.map((loan) => presentLoanSummary(loan, now));
 }
 
 export async function getLoan(user: AuthenticatedUser, loanId: number) {
@@ -44,7 +45,7 @@ export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanI
 
     const openLoan = await trx<LoanRow>('loans')
       .where('user_id', user.id)
-      .whereIn('status', ['active', 'overdue'])
+      .where((owing) => owing.whereNot('status', 'closed').orWhereRaw('late_fees > late_fees_paid'))
       .first('id');
     if (openLoan) {
       throw new ConflictError('ACTIVE_LOAN_EXISTS', 'You already have a loan that is not fully repaid');

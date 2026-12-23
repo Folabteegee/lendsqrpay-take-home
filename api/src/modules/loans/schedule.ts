@@ -1,6 +1,6 @@
 import { addMonths, businessDate, parseDateString, toDateString } from '../../lib/dates';
-import { fromKobo, roundMoney, toKobo } from '../../lib/money';
-import type { Instalment } from './loan.types';
+import { fromKobo, roundMoney, sumMoney, toKobo } from '../../lib/money';
+import type { Instalment, LoanRow, LoanStatus } from './loan.types';
 
 export interface LoanTermsInput {
   principal: number;
@@ -66,6 +66,12 @@ function splitEvenly(totalKobo: number, parts: number): number[] {
   return Array.from({ length: parts }, (_, index) => (index < parts - 1 ? part : totalKobo - part * (parts - 1)));
 }
 
+/** The only way to read a schedule: the previous version can still write one that does not add up. */
+export function readSchedule(loan: Pick<LoanRow, 'schedule' | 'principal' | 'total_repayable' | 'amount_paid'>): Instalment[] {
+  const schedule = typeof loan.schedule === 'string' ? (JSON.parse(loan.schedule) as Instalment[]) : loan.schedule;
+  return reconcileSchedule(schedule, loan);
+}
+
 /**
  * Repairs a schedule written before the split was exact. The loan's own totals are what the borrower agreed to, so the
  * last instalment absorbs the difference and the amount paid so far is laid over the instalments again, oldest first.
@@ -106,36 +112,63 @@ export function reconcileSchedule(
   });
 }
 
-export function outstandingOnSchedule(schedule: Instalment[]): number {
-  return roundMoney(schedule.reduce((total, instalment) => total + (instalment.amount - instalment.amountPaid), 0));
+export function lateFeeDue(instalment: Instalment): number {
+  return roundMoney((instalment.lateFee ?? 0) - (instalment.lateFeePaid ?? 0));
 }
 
+/** Everything still owed on an instalment: late fee, interest and principal. */
+export function amountDue(instalment: Instalment): number {
+  return roundMoney(lateFeeDue(instalment) + instalment.amount - instalment.amountPaid);
+}
+
+export function isSettled(instalment: Instalment): boolean {
+  return amountDue(instalment) <= 0;
+}
+
+/** What the borrower should have paid by the end of the given Lagos day. */
+export function dueBy(schedule: Instalment[], day: string): number {
+  return sumMoney(schedule.filter((instalment) => instalment.dueDate <= day).map(amountDue));
+}
+
+/** Settles the oldest instalment completely before the next: late fees, then interest, then principal. */
 export function allocateRepayment(
   schedule: Instalment[],
   amount: number,
   paidAt: Date,
-): { schedule: Instalment[]; allocated: number } {
+): { schedule: Instalment[]; allocated: number; lateFees: number } {
   let remaining = amount;
+  let lateFees = 0;
   const updated = schedule.map((instalment) => {
-    if (remaining <= 0 || instalment.status === 'paid') {
+    if (remaining <= 0 || isSettled(instalment)) {
       return instalment;
     }
-    const due = roundMoney(instalment.amount - instalment.amountPaid);
-    const applied = Math.min(due, remaining);
+    const toLateFee = Math.min(lateFeeDue(instalment), remaining);
+    remaining = roundMoney(remaining - toLateFee);
+    lateFees = roundMoney(lateFees + toLateFee);
+
+    // Interest before principal needs no bookkeeping of its own: the first `interest` naira of amountPaid are interest.
+    const applied = Math.min(roundMoney(instalment.amount - instalment.amountPaid), remaining);
     remaining = roundMoney(remaining - applied);
+
     const amountPaid = roundMoney(instalment.amountPaid + applied);
     const fullyPaid = amountPaid >= instalment.amount;
     return {
       ...instalment,
+      ...(toLateFee > 0 ? { lateFeePaid: roundMoney((instalment.lateFeePaid ?? 0) + toLateFee) } : {}),
       amountPaid,
       status: fullyPaid ? ('paid' as const) : ('partially_paid' as const),
-      paidAt: fullyPaid ? paidAt.toISOString() : instalment.paidAt,
+      paidAt: fullyPaid ? (instalment.paidAt ?? paidAt.toISOString()) : instalment.paidAt,
     };
   });
 
-  return { schedule: updated, allocated: roundMoney(amount - remaining) };
+  return { schedule: updated, allocated: roundMoney(amount - remaining), lateFees };
 }
 
 export function nextDueDate(schedule: Instalment[]): string | null {
-  return schedule.find((instalment) => instalment.status !== 'paid')?.dueDate ?? null;
+  return schedule.find((instalment) => !isSettled(instalment))?.dueDate ?? null;
+}
+
+export function statusOn(schedule: Instalment[], today: string): LoanStatus {
+  const next = nextDueDate(schedule);
+  return next === null ? 'closed' : next < today ? 'overdue' : 'active';
 }

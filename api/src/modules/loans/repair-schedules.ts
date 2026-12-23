@@ -1,7 +1,6 @@
 import type { Knex } from 'knex';
-import { readSchedule } from './loan.presenter';
 import type { LoanRow } from './loan.types';
-import { nextDueDate } from './schedule';
+import { nextDueDate, readSchedule } from './schedule';
 
 const BATCH = 500;
 

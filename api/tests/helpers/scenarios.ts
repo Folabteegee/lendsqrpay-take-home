@@ -2,6 +2,7 @@ import request from 'supertest';
 import type { Express } from 'express';
 import { db } from '../../src/db/knex';
 import { buildLoanTerms } from '../../src/modules/loans/schedule';
+import { resetDatabase } from './factories';
 
 /** Balance minus the sum of ledger entries. Compare before and after: the drift must not move. */
 export async function walletDrift(walletId: number): Promise<number> {
@@ -45,4 +46,16 @@ export async function insertLoan(options: LoanOptions): Promise<number> {
 
 export function sendTransfer(app: Express, token: string, key: string, body: object) {
   return request(app).post('/wallet/transfers').set('Authorization', `Bearer ${token}`).set('Idempotency-Key', key).send(body);
+}
+
+/** Tables added since the original helper was written. */
+export async function resetEverything(): Promise<void> {
+  await resetDatabase();
+  await db.transaction(async (trx) => {
+    await trx.raw('SET FOREIGN_KEY_CHECKS = 0');
+    for (const table of ['late_fee_accruals']) {
+      await trx(table).delete();
+    }
+    await trx.raw('SET FOREIGN_KEY_CHECKS = 1');
+  });
 }

@@ -1,47 +1,49 @@
-import { isPastDue, toDateString } from '../../lib/dates';
-import { roundMoney } from '../../lib/money';
-import type { Instalment, LoanRow } from './loan.types';
-import { reconcileSchedule } from './schedule';
 import { clock } from '../../lib/clock';
+import { businessDate, isPastDue } from '../../lib/dates';
+import { roundMoney } from '../../lib/money';
+import { bringUpToDate, interestPaid, principalPaid } from './late-fees';
+import type { LoanRow } from './loan.types';
+import { isSettled, nextDueDate, statusOn } from './schedule';
 
-/** The only way to read a schedule: the previous version can still write one that does not add up. */
-export function readSchedule(loan: Pick<LoanRow, 'schedule' | 'principal' | 'total_repayable' | 'amount_paid'>): Instalment[] {
-  const schedule = typeof loan.schedule === 'string' ? (JSON.parse(loan.schedule) as Instalment[]) : loan.schedule;
-  return reconcileSchedule(schedule, loan);
+export function outstandingOn(loan: Pick<LoanRow, 'total_repayable' | 'amount_paid' | 'late_fees' | 'late_fees_paid'>): number {
+  return roundMoney(loan.total_repayable - loan.amount_paid + (loan.late_fees ?? 0) - (loan.late_fees_paid ?? 0));
 }
 
-export function normaliseDate(value: string | Date | null): string | null {
-  if (!value) {
-    return null;
-  }
-  return value instanceof Date ? toDateString(value) : value;
-}
-
-export function presentLoanSummary(loan: LoanRow) {
+export function presentLoanSummary(row: LoanRow, now: Date = clock.now()) {
+  const { loan } = bringUpToDate(row, now);
+  // The previous version can close a loan that still owes late fees. The next accrual run reopens it; until then, say so.
+  const closed = loan.status === 'closed' && outstandingOn(loan) <= 0;
   return {
     id: loan.id,
     reference: loan.reference,
     principal: loan.principal,
     totalRepayable: loan.total_repayable,
     amountPaid: loan.amount_paid,
-    outstanding: roundMoney(loan.total_repayable - loan.amount_paid),
+    lateFees: loan.late_fees ?? 0,
+    lateFeesPaid: loan.late_fees_paid ?? 0,
+    outstanding: outstandingOn(loan),
     tenureMonths: loan.tenure_months,
-    status: loan.status,
-    nextDueDate: normaliseDate(loan.next_due_date),
+    status: closed ? ('closed' as const) : statusOn(loan.schedule, businessDate(now)),
+    nextDueDate: closed ? null : nextDueDate(loan.schedule),
     disbursedAt: loan.disbursed_at,
   };
 }
 
-export function presentLoanDetail(loan: LoanRow, now: Date = clock.now()) {
-  const schedule = readSchedule(loan);
+export function presentLoanDetail(row: LoanRow, now: Date = clock.now()) {
+  const { loan } = bringUpToDate(row, now);
   return {
-    ...presentLoanSummary(loan),
+    ...presentLoanSummary(row, now),
     interestRate: loan.interest_rate,
     interest: loan.interest,
     closedAt: loan.closed_at,
-    schedule: schedule.map((instalment) => ({
+    schedule: loan.schedule.map((instalment) => ({
       ...instalment,
-      overdue: instalment.status !== 'paid' && isPastDue(instalment.dueDate, now),
+      lateFee: instalment.lateFee ?? 0,
+      lateFeePaid: instalment.lateFeePaid ?? 0,
+      interestPaid: interestPaid(instalment),
+      principalPaid: principalPaid(instalment),
+      status: instalment.status === 'paid' && !isSettled(instalment) ? ('partially_paid' as const) : instalment.status,
+      overdue: !isSettled(instalment) && isPastDue(instalment.dueDate, now),
     })),
   };
 }

@@ -16,6 +16,10 @@ export function toDateString(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function addDays(day: string, days: number): string {
+  return toDateString(new Date(parseDateString(day).getTime() + days * 86_400_000));
+}
+
 export function parseDateString(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
 }
@@ -30,4 +34,12 @@ export function businessDate(at: Date = clock.now()): string {
 /** An instalment is late from the start of the Lagos day after its due date. */
 export function isPastDue(dueDate: string, now: Date = clock.now()): boolean {
   return dueDate < businessDate(now);
+}
+
+/** DATE columns arrive as a Date at midnight UTC. */
+export function normaliseDate(value: string | Date | null): string | null {
+  if (!value) {
+    return null;
+  }
+  return value instanceof Date ? toDateString(value) : value;
 }
