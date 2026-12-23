@@ -2,6 +2,9 @@
 
 LendsqrPay is a wallet and consumer loan service. Borrowers hold an NGN wallet, send money to other LendsqrPay accounts, take short loans that are paid straight into the wallet, and repay them from the wallet balance.
 
+**For reviewers:** [FIXES.md](FIXES.md) covers tickets LP-101 to LP-110. [DESIGN.md](DESIGN.md) covers late fees and Auto-repay.
+[Design decisions](#design-decisions), the [database design](#database-design) and the [load test](#auto-repay-load-test) are below.
+
 This repository holds the whole product:
 
 | Path | What it is |
@@ -38,7 +41,7 @@ npm ci
 npm run migrate
 npm run seed
 npm run dev                   # http://localhost:4000
-npm run dev:worker            # in another terminal
+npm run dev:worker            # in another terminal; add AUTO_REPAY_ENABLED=true to .env for Auto-repay
 
 node ../tools/adjutor-mock/server.mjs   # http://localhost:4010
 
@@ -48,6 +51,20 @@ npm ci
 npm run dev                   # http://localhost:3000
 ```
 
+### Everything on one host, without Docker
+
+`deploy/start.mjs` runs 2 API instances, 2 workers and the dashboard behind one port, and applies the expand migrations
+first. `render.yaml` uses it. The API is reachable under `/_api`, for example `/_api/health/ready`.
+
+```bash
+npm --prefix api ci && npm --prefix api run build
+npm --prefix web ci && npm --prefix web run build
+node deploy/start.mjs         # http://localhost:8080, or set PORT
+```
+
+With `NODE_ENV=production` the API refuses to start without `JWT_SECRET` and `PROVIDER_WEBHOOK_SECRET`. `DB_SSL_CA` takes the
+certificate of a managed database that requires TLS.
+
 ## Tests
 
 ```bash
@@ -55,6 +72,24 @@ make test
 ```
 
 or, from each package, `npm test`. API tests run against a real MySQL database named `lendsqrpay_test`, which the test setup migrates automatically. The web package uses Vitest with Testing Library.
+
+## Auto-repay load test
+
+```bash
+cd api                        # the database is emptied, so its name must end in _load
+DB_NAME=lendsqrpay_load npm run migrate
+DB_NAME=lendsqrpay_load npx tsx scripts/measure-auto-repay.ts --kill
+```
+
+The script seeds 20,000 instalments due at 08:00, starts two real worker processes just before 08:00 and checks every wallet
+and loan afterwards. `--kill` ends one worker without warning after a quarter of the work and starts another.
+
+| Due instalments | Workers | Time (limit: 15 min) | Rate | Loans without exactly one attempt | Wallets off the ledger |
+| --- | --- | --- | --- | --- | --- |
+| 20,000, one worker killed after 5,095 | 2 | **51 s** | 391/s | 0 | 0 |
+
+Measured on a Windows 10 laptop with 8 threads and 8 GB of memory, running MySQL 8.4 with a 256 MB buffer pool and
+`innodb_flush_log_at_trx_commit=1`.
 
 ## Sample data
 
@@ -74,7 +109,7 @@ Production holds roughly 50 million ledger rows, so local timings are much small
 api/src
 ├── app.ts                  Express app: middleware, routers, error handling
 ├── server.ts               HTTP entry point with graceful shutdown
-├── worker.ts               Background worker (overdue sweep)
+├── worker.ts               Background worker (overdue sweep, late fees, Auto-repay)
 ├── config/                 Environment parsing with zod
 ├── db/                     Knex and Redis clients, migrations, seed
 ├── integrations/adjutor/   Karma blacklist client
@@ -87,12 +122,65 @@ api/src
     ├── transfers/          Wallet to wallet transfers and fees
     ├── idempotency/        Stored responses for retried requests
     ├── loans/              Applications, schedules, loan views
-    ├── repayments/         Manual repayments
+    ├── repayments/         Taking a repayment, whoever starts it
+    ├── auto-repay/         Toggle, attempt times and the attempts themselves
+    ├── notifications/      In-app notifications and the channel interface for email or SMS
     ├── webhooks/           Funding notifications from the collections provider
     └── health/             Liveness and readiness
 ```
 
 Money is stored as `DECIMAL(18,2)` naira. `ledger_entries` is the record of every movement of money; each wallet's balance should always equal the sum of its ledger entries. A loan's repayment schedule lives in the `loans.schedule` JSON column.
+
+### Database design
+
+```mermaid
+erDiagram
+  users ||--|| wallets : owns
+  users ||--o{ loans : borrows
+  users ||--o{ idempotency_keys : sends
+  users ||--o{ notifications : receives
+  wallets ||--o{ ledger_entries : "every movement"
+  wallets ||--o{ transfers : "sends or receives"
+  wallets ||--o{ funding_events : "funded by"
+  loans ||--o{ repayments : "paid by"
+  loans ||--o{ late_fee_accruals : "one per instalment per late day"
+  loans ||--o{ auto_repay_attempts : "one per time slot"
+  loans {
+    json schedule "instalments, with late fee totals"
+    decimal late_fees
+    decimal late_fees_paid
+    date late_fees_accrued_on "last Lagos day charged"
+    bigint open_loan_user_id UK "generated: one open loan per user"
+    bigint duplicate_of_loan_id "borrowers who already had two"
+    timestamp auto_repay_next_attempt_at "null when off"
+  }
+  late_fee_accruals {
+    date accrual_date UK "with loan and instalment"
+    string rule
+    decimal unpaid_principal
+    decimal fee
+  }
+  auto_repay_attempts {
+    timestamp scheduled_at UK "with loan"
+    enum result
+    decimal amount_attempted
+    decimal amount_collected
+  }
+```
+
+These should always hold:
+
+- `wallets.balance` = credits minus debits in `ledger_entries`
+- `loans.amount_paid` = sum of `repayments.amount - late_fee_amount` (interest and principal only)
+- `loans.late_fees` = sum of `late_fee_accruals.fee` = sum of `lateFee` in the schedule
+
+### Design decisions
+
+- **One lock order.** Anything that moves money locks loans first, then wallets, each by ascending id. See `api/src/db/transaction.ts`.
+- **Reads show late fees before the job runs.** `GET /loans/:id` works out today's fee itself, so it is right from midnight.
+- **`amountPaid` excludes late fees,** as the running version relies on that. Fees are in `lateFees` and `lateFeesPaid`.
+- **Karma outages fail closed.** Signup and lending answer `503` within 5 seconds rather than skip the check.
+- **With the flag off, Auto-repay does not exist.** Its endpoints answer `404` and the worker makes no attempts.
 
 ### Web
 
@@ -126,9 +214,9 @@ These are rules the rest of the business relies on. Changes must keep them true.
 
 **Funding webhook.** The collections provider signs every call with `X-Provider-Signature: sha512=<hex>`, an HMAC-SHA512 of the raw request body keyed with `PROVIDER_WEBHOOK_SECRET`. It retries any non-2xx response for up to 24 hours.
 
-**Migrations.** Migrations run against live production data during deploys, while the previous version of the API is still serving traffic. Migrations that may only run once the previous version is fully drained go in files whose name contains `_contract_`; the pipeline runs those in a separate, later step.
+**Migrations.** Migrations run against live production data during deploys, while the previous version of the API is still serving traffic. Migrations that may only run once the previous version is fully drained go in files whose name contains `_contract_`; the pipeline runs those in a separate, later step: `npm run migrate` skips pending contract files and `npm run migrate:contract` applies them.
 
-**Jobs.** `npm run job -- <name>` runs a background job once, for example `npm run job -- mark-overdue`. The worker runs the same jobs on a schedule.
+**Jobs.** `npm run job -- <name>` runs a background job once, for example `npm run job -- mark-overdue` or `npm run job -- accrue-late-fees`. The worker runs the same jobs on a schedule.
 
 ## API reference
 
@@ -145,6 +233,9 @@ All endpoints except `/auth/*`, `/health/*` and `/webhooks/*` need `Authorizatio
 | `POST` | `/loans` | `{ principal, tenureMonths }`; disburses into the wallet |
 | `GET` | `/loans/:id` | Loan with its repayment schedule |
 | `POST` | `/loans/:id/repayments` | `{ amount }`; debits the wallet |
+| `PUT` | `/loans/:id/auto-repay` | `{ enabled }`; returns the next attempt. Needs `AUTO_REPAY_ENABLED=true`, like the next two |
+| `GET` | `/loans/:id/auto-repay/attempts` | Every attempt, newest first |
+| `GET` | `/notifications` | In-app notifications, newest first; `limit` query param |
 | `POST` | `/webhooks/funding` | Called by the collections provider when a wallet is funded |
 | `GET` | `/health/live`, `/health/ready` | Probes |
 
