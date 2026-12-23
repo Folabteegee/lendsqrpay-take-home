@@ -61,9 +61,19 @@ function forward(req, res, ports, target) {
   req.pipe(upstream);
 }
 
+/** Healthy only when the dashboard and every API instance answer, so a host never switches to a half-working release. */
+async function health(res) {
+  const urls = [`http://127.0.0.1:${WEB_PORT}/login`, ...API_PORTS.map((port) => `http://127.0.0.1:${port}/health/ready`)];
+  const up = await Promise.all(urls.map((url) => fetch(url, { signal: AbortSignal.timeout(5_000) }).then((r) => r.ok, () => false)));
+  res.writeHead(up.every(Boolean) ? 200 : 503, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ web: up[0], api: up.slice(1) }));
+}
+
 const balancer = http.createServer((req, res) => {
   const url = req.url ?? '/';
-  if (url === PREFIX || url.startsWith(`${PREFIX}/`)) {
+  if (url === '/_health') {
+    void health(res);
+  } else if (url === PREFIX || url.startsWith(`${PREFIX}/`)) {
     forward(req, res, API_PORTS, url.slice(PREFIX.length) || '/');
   } else {
     forward(req, res, [WEB_PORT], url);

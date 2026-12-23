@@ -9,7 +9,7 @@ services:
       npm --prefix api ci --include=dev && npm --prefix api run build &&
       npm --prefix web ci --include=dev && npm --prefix web run build
     startCommand: node deploy/start.mjs
-    healthCheckPath: /_api/health/ready
+    healthCheckPath: /_health
     envVars:
       - { key: NODE_ENV, value: production }
       - { key: NODE_VERSION, value: 22 }
