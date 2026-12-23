@@ -46,6 +46,12 @@ export class BusinessRuleError extends AppError {
   }
 }
 
+export class ServiceUnavailableError extends AppError {
+  constructor(code: string, message: string) {
+    super(503, code, message);
+  }
+}
+
 export class TooManyRequestsError extends AppError {
   constructor(retryAfterSeconds: number) {
     super(429, 'RATE_LIMITED', 'Too many requests', { retryAfterSeconds });
