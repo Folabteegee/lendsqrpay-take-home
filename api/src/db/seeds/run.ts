@@ -29,6 +29,11 @@ async function insertInBatches(trx: Knex.Transaction, table: string, rows: objec
 }
 
 async function main(): Promise<void> {
+  // For demo hosts: fill a new database, never touch one that is in use.
+  if (process.argv.includes('--if-empty') && (await db('users').first('id'))) {
+    logger.info('database already has users, not seeding');
+    return;
+  }
   const startedAt = Date.now();
   const dataset = buildDataset(new Date());
   const passwordHash = await bcrypt.hash(SEED_PASSWORD, 10);

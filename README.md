@@ -55,7 +55,8 @@ npm run dev                   # http://localhost:3000
 ### Everything on one host, without Docker
 
 `deploy/start.mjs` runs 2 API instances, 2 workers and the dashboard behind one port, and applies the expand migrations
-first. `render.yaml` uses it. The API is reachable under `/_api`, for example `/_api/health/ready`.
+first. `railway.json` and `render.yaml` use it. `SEED_IF_EMPTY=true` loads the sample data into a
+new database. The API is reachable under `/_api`, for example `/_api/health/ready`.
 
 ```bash
 npm --prefix api ci && npm --prefix api run build
@@ -64,7 +65,8 @@ node deploy/start.mjs         # http://localhost:8080, or set PORT
 ```
 
 With `NODE_ENV=production` the API refuses to start without `JWT_SECRET` and `PROVIDER_WEBHOOK_SECRET`. `DB_SSL_CA` takes the
-certificate of a managed database that requires TLS.
+certificate of a managed database that requires TLS. For one on a private network without TLS, set
+`DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true`.
 
 ## Tests
 

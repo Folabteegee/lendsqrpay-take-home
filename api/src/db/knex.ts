@@ -15,7 +15,7 @@ export function createKnexConfig(overrides: Partial<Knex.MySql2ConnectionConfig>
       decimalNumbers: true,
       supportBigNumbers: true,
       charset: 'utf8mb4',
-      allowPublicKeyRetrieval: !config.isProduction,
+      allowPublicKeyRetrieval: config.db.allowPublicKeyRetrieval,
       ...overrides,
     } as Knex.MySql2ConnectionConfig,
     pool: config.db.pool,

@@ -72,6 +72,9 @@ const balancer = http.createServer((req, res) => {
 
 const small = '--max-old-space-size=96';
 await runOnce('api', ['dist/db/migrate.js', 'latest']);
+if (process.env.SEED_IF_EMPTY === 'true') {
+  await runOnce('api', ['dist/db/seeds/run.js', '--if-empty']);
+}
 API_PORTS.forEach((port, i) => run(`api-${i + 1}`, 'api', [small, 'dist/server.js'], { PORT: String(port) }));
 for (const i of [1, 2]) run(`worker-${i}`, 'api', [small, 'dist/worker.js']);
 // The standalone build leaves static files for the host to copy, as web/Dockerfile does.

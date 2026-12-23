@@ -1,0 +1,10 @@
+{
+  "name": "lendsqrpay",
+  "private": true,
+  "description": "Builds and runs both packages on one host. Day-to-day work happens in api/ and web/.",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "build": "npm --prefix api ci --include=dev && npm --prefix api run build && npm --prefix web ci --include=dev && npm --prefix web run build",
+    "start": "node deploy/start.mjs"
+  }
+}
