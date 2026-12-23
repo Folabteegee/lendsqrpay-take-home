@@ -86,7 +86,7 @@ export function TransferForm() {
         </div>
       </dl>
 
-      <Button type="submit" size="lg" variant="brand">
+      <Button type="submit" size="lg" variant="brand" disabled={transfer.isPending}>
         {transfer.isPending ? <Spinner /> : null}
         Send money
       </Button>
