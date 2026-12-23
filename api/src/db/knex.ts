@@ -10,6 +10,7 @@ export function createKnexConfig(overrides: Partial<Knex.MySql2ConnectionConfig>
       user: config.db.user,
       password: config.db.password,
       database: config.db.database,
+      ...(config.db.sslCa ? { ssl: { ca: config.db.sslCa } } : {}),
       timezone: 'Z',
       decimalNumbers: true,
       supportBigNumbers: true,

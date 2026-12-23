@@ -1,0 +1,35 @@
+# One Render web service that runs 2 API and 2 worker instances plus the dashboard (deploy/start.mjs).
+# MySQL is not offered by Render: create it elsewhere and fill in the DB_* values marked sync: false.
+services:
+  - type: web
+    name: lendsqrpay
+    runtime: node
+    plan: free
+    buildCommand: >-
+      npm --prefix api ci --include=dev && npm --prefix api run build &&
+      npm --prefix web ci --include=dev && npm --prefix web run build
+    startCommand: node deploy/start.mjs
+    healthCheckPath: /_api/health/ready
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: NODE_VERSION, value: 22 }
+      - { key: AUTO_REPAY_ENABLED, value: "true" }
+      - { key: ADJUTOR_MOCK, value: "true" }
+      - { key: ADJUTOR_BASE_URL, value: "http://127.0.0.1:4010/v2" }
+      - { key: DB_POOL_MIN, value: 0 }
+      - { key: DB_POOL_MAX, value: 4 }
+      - { key: AUTO_REPAY_CONCURRENCY, value: 3 }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: PROVIDER_WEBHOOK_SECRET, generateValue: true }
+      - { key: DB_HOST, sync: false }
+      - { key: DB_PORT, sync: false }
+      - { key: DB_USER, sync: false }
+      - { key: DB_PASSWORD, sync: false }
+      - { key: DB_NAME, sync: false }
+      - { key: DB_SSL_CA, sync: false }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: lendsqrpay-redis, property: connectionString }
+  - type: keyvalue
+    name: lendsqrpay-redis
+    plan: free
+    ipAllowList: []

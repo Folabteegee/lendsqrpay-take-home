@@ -11,6 +11,7 @@ const schema = z.object({
   DB_USER: z.string().default('lendsqrpay'),
   DB_PASSWORD: z.string().default('lendsqrpay'),
   DB_NAME: z.string().default('lendsqrpay'),
+  DB_SSL_CA: z.string().optional(),
   DB_POOL_MIN: z.coerce.number().int().nonnegative().default(2),
   DB_POOL_MAX: z.coerce.number().int().positive().default(20),
   REDIS_URL: z.string().default('redis://127.0.0.1:6378'),
@@ -56,6 +57,8 @@ export const config = {
     user: env.DB_USER,
     password: env.DB_PASSWORD,
     database: env.DB_NAME,
+    /** PEM certificate of the authority that signed the database's certificate. Turns TLS on. */
+    sslCa: env.DB_SSL_CA,
     pool: { min: env.DB_POOL_MIN, max: env.DB_POOL_MAX },
   },
   redisUrl: env.REDIS_URL,
