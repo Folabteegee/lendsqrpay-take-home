@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import type { LoanDetail, LoanSummary } from '@/lib/types';
+import { autoRepayPollInterval } from './use-auto-repay';
 
 export function useLoans() {
   return useQuery({
@@ -16,6 +17,7 @@ export function useLoan(loanId: number) {
     queryKey: ['loan', loanId],
     queryFn: async ({ signal }) => (await api.get<{ data: LoanDetail }>(`/loans/${loanId}`, { signal })).data,
     staleTime: 0,
+    refetchInterval: (query) => autoRepayPollInterval(query.state.data?.autoRepay),
   });
 }
 

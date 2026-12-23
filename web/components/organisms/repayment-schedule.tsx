@@ -26,9 +26,14 @@ export function RepaymentSchedule({ schedule }: { schedule: Instalment[] }) {
                 <TableCell>{formatDate(instalment.dueDate)}</TableCell>
                 <TableCell className="text-right">
                   <Money amount={instalment.amount} />
+                  {instalment.lateFee > 0 ? (
+                    <p className="text-xs text-destructive">
+                      + <Money amount={instalment.lateFee} /> late fee
+                    </p>
+                  ) : null}
                 </TableCell>
                 <TableCell className="text-right text-muted-foreground">
-                  <Money amount={instalment.amountPaid} />
+                  <Money amount={instalment.amountPaid + instalment.lateFeePaid} />
                 </TableCell>
                 <TableCell className="text-right">
                   <span className="inline-flex justify-end">

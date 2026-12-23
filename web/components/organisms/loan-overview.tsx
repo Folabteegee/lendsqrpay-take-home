@@ -14,7 +14,11 @@ export function LoanOverview({ loan }: { loan: LoanDetail }) {
         <LoanStatusBadge status={loan.status} />
       </div>
       <div className="grid gap-6 sm:grid-cols-3">
-        <StatTile label="Outstanding" value={<Money amount={loan.outstanding} />} />
+        <StatTile
+          label="Outstanding"
+          value={<Money amount={loan.outstanding} />}
+          caption={loan.lateFees > loan.lateFeesPaid ? <>includes <Money amount={loan.lateFees - loan.lateFeesPaid} /> in late fees</> : undefined}
+        />
         <StatTile
           label="Repaid"
           value={<Money amount={loan.amountPaid} className="text-muted-foreground" />}

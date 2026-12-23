@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import type { Knex } from 'knex';
+import { accrueLateFees } from '../../jobs/accrue-late-fees';
 import { logger } from '../../lib/logger';
 import { db } from '../knex';
 import { buildDataset } from './dataset';
@@ -7,6 +8,9 @@ import { buildDataset } from './dataset';
 const SEED_PASSWORD = 'Password123!';
 const BATCH_SIZE = 1_000;
 const TABLES = [
+  'notifications',
+  'auto_repay_attempts',
+  'late_fee_accruals',
   'idempotency_keys',
   'funding_events',
   'repayments',
@@ -46,10 +50,22 @@ async function main(): Promise<void> {
       'wallets',
       dataset.wallets.map((wallet) => ({ ...wallet, updated_at: wallet.created_at })),
     );
+    // The dataset holds the LP-108 pairs. They are flagged here the way the migration flags them in production.
+    const firstOpenLoan = new Map<number, number>();
     await insertInBatches(
       trx,
       'loans',
-      dataset.loans.map((loan) => ({ ...loan, updated_at: loan.closed_at ?? loan.created_at })),
+      dataset.loans.map((loan) => {
+        const earlier = firstOpenLoan.get(loan.user_id);
+        if (loan.status !== 'closed' && earlier === undefined) {
+          firstOpenLoan.set(loan.user_id, loan.id);
+        }
+        return {
+          ...loan,
+          duplicate_of_loan_id: loan.status !== 'closed' ? (earlier ?? null) : null,
+          updated_at: loan.closed_at ?? loan.created_at,
+        };
+      }),
     );
     await insertInBatches(trx, 'repayments', dataset.repayments);
     await insertInBatches(trx, 'transfers', dataset.transfers);
@@ -58,6 +74,8 @@ async function main(): Promise<void> {
     await insertInBatches(trx, 'ledger_entries', dataset.ledger);
     await trx.raw('SET FOREIGN_KEY_CHECKS = 1');
   });
+
+  await accrueLateFees();
 
   logger.info(
     {

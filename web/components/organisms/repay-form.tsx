@@ -12,7 +12,7 @@ import type { LoanDetail } from '@/lib/types';
 
 function suggestAmount(loan: LoanDetail): number {
   const next = loan.schedule.find((instalment) => instalment.status !== 'paid');
-  return next ? next.amount - next.amountPaid : loan.outstanding;
+  return next ? next.amount - next.amountPaid + next.lateFee - next.lateFeePaid : loan.outstanding;
 }
 
 export function RepayForm({ loan }: { loan: LoanDetail }) {
