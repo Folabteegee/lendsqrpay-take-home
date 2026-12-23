@@ -33,6 +33,8 @@ export interface LoanRow {
   late_fees: number;
   late_fees_paid: number;
   late_fees_accrued_on: string | Date | null;
+  auto_repay_enabled?: boolean | number;
+  auto_repay_next_attempt_at?: Date | null;
   tenure_months: number;
   status: LoanStatus;
   schedule: Instalment[] | string;

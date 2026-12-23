@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate, requireUser } from '../../middleware/authenticate';
 import { rateLimit } from '../../middleware/rate-limit';
 import { input, validate } from '../../middleware/validate';
+import { autoRepayRouter } from '../auto-repay/auto-repay.routes';
 import { repayLoan } from '../repayments/repayment.service';
 import { applyForLoanSchema, loanIdParamsSchema, repaymentSchema } from './loan.schemas';
 import * as loanService from './loan.service';
@@ -9,6 +10,7 @@ import * as loanService from './loan.service';
 export const loanRouter = Router();
 
 loanRouter.use(authenticate);
+loanRouter.use(autoRepayRouter);
 
 loanRouter.get('/', async (req, res) => {
   res.json({ data: await loanService.listLoans(requireUser(req)) });

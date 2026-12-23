@@ -8,13 +8,16 @@ import type { LoanRow } from './loan.types';
 export async function lockCurrentLoan(
   trx: Knex.Transaction,
   where: { id: number; user_id?: number },
-  now: Date = clock.now(),
+  at?: Date,
+  { skipLocked = false } = {},
 ): Promise<CurrentLoan['loan'] | undefined> {
-  const row = await trx<LoanRow>('loans').where(where).forUpdate().first();
+  const query = trx<LoanRow>('loans').where(where).forUpdate();
+  const row = await (skipLocked ? query.skipLocked() : query).first();
   if (!row) {
     return undefined;
   }
 
+  const now = at ?? clock.now(); // read after waiting for the lock: midnight may have passed meanwhile
   const { loan, accruals } = bringUpToDate(row, now);
   if (accruals.length > 0) {
     // Charging twice is prevented by late_fees_accrued_on, read under the row lock above. Merging keeps one audit row a day.

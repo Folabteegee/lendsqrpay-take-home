@@ -6,6 +6,7 @@ import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError } from 
 import { generateReference } from '../../lib/ids';
 import { roundMoney } from '../../lib/money';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { presentAutoRepay } from '../auto-repay/auto-repay.service';
 import { insertLedgerEntries } from '../wallets/ledger.repository';
 import { creditWallet, lockWalletById } from '../wallets/wallet.repository';
 import type { ApplyForLoanInput } from './loan.schemas';
@@ -25,7 +26,8 @@ export async function getLoan(user: AuthenticatedUser, loanId: number) {
   if (!loan) {
     throw new NotFoundError('Loan');
   }
-  return presentLoanDetail(loan);
+  const now = clock.now();
+  return { ...presentLoanDetail(loan, now), ...presentAutoRepay(loan, now) };
 }
 
 export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanInput) {

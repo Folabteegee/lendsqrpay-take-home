@@ -26,6 +26,9 @@ const schema = z.object({
   LOAN_MIN_PRINCIPAL: z.coerce.number().positive().default(5000),
   LOAN_MAX_PRINCIPAL: z.coerce.number().positive().default(500000),
   LOAN_MAX_TENURE_MONTHS: z.coerce.number().int().positive().default(6),
+  AUTO_REPAY_ENABLED: z.string().optional(),
+  AUTO_REPAY_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2_000),
+  AUTO_REPAY_CONCURRENCY: z.coerce.number().int().positive().default(10),
   OVERDUE_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
 });
 
@@ -77,6 +80,11 @@ export const config = {
     minPrincipal: env.LOAN_MIN_PRINCIPAL,
     maxPrincipal: env.LOAN_MAX_PRINCIPAL,
     maxTenureMonths: env.LOAN_MAX_TENURE_MONTHS,
+  },
+  autoRepay: {
+    enabled: env.AUTO_REPAY_ENABLED === 'true',
+    pollIntervalMs: env.AUTO_REPAY_POLL_INTERVAL_MS,
+    concurrency: env.AUTO_REPAY_CONCURRENCY,
   },
   jobs: {
     overdueSweepIntervalMs: env.OVERDUE_SWEEP_INTERVAL_MS,

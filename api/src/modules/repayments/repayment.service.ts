@@ -6,20 +6,23 @@ import { BusinessRuleError, NotFoundError } from '../../lib/errors';
 import { generateReference } from '../../lib/ids';
 import { roundMoney } from '../../lib/money';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { presentAutoRepay } from '../auto-repay/auto-repay.service';
+import { rescheduleAfterPayment } from '../auto-repay/attempt-times';
 import type { CurrentLoan } from '../loans/late-fees';
 import { outstandingOn, presentLoanDetail } from '../loans/loan.presenter';
 import { lockCurrentLoan } from '../loans/loan.repository';
 import type { RepaymentInput } from '../loans/loan.schemas';
-import type { LoanRow } from '../loans/loan.types';
+import type { Instalment, LoanRow } from '../loans/loan.types';
 import { allocateRepayment, nextDueDate, statusOn } from '../loans/schedule';
 import { insertLedgerEntries } from '../wallets/ledger.repository';
 import { lockWalletById, setWalletBalance, type WalletRow } from '../wallets/wallet.repository';
 
-export type RepaymentSource = 'manual' | 'auto_collect';
+export type RepaymentSource = 'manual' | 'auto_collect' | 'auto_repay';
 
 const narrations: Record<RepaymentSource, string> = {
   manual: 'Repayment for loan',
   auto_collect: 'Auto-collection for loan',
+  auto_repay: 'Auto-repay for loan',
 };
 
 /** Moves money from the wallet to the loan. The caller holds both row locks and has checked the amount against both. */
@@ -30,7 +33,7 @@ export async function settleLoan(
   amount: number,
   source: RepaymentSource,
   paidAt: Date = clock.now(),
-): Promise<string> {
+): Promise<{ reference: string; schedule: Instalment[] }> {
   const { schedule, allocated, lateFees } = allocateRepayment(loan.schedule, amount, paidAt);
   if (allocated !== amount) {
     throw new Error(`Repayment of ${amount} does not fit loan ${loan.id}: only ${allocated} is owed`);
@@ -71,9 +74,10 @@ export async function settleLoan(
       next_due_date: nextDueDate(schedule),
       status,
       closed_at: status === 'closed' ? paidAt : null,
+      auto_repay_next_attempt_at: rescheduleAfterPayment(loan, schedule, paidAt),
     });
 
-  return reference;
+  return { reference, schedule };
 }
 
 export async function repayLoan(user: AuthenticatedUser, loanId: number, input: RepaymentInput) {
@@ -98,8 +102,8 @@ export async function repayLoan(user: AuthenticatedUser, loanId: number, input: 
       throw new BusinessRuleError('INSUFFICIENT_FUNDS', 'Your wallet balance is too low for this repayment');
     }
 
-    const reference = await settleLoan(trx, loan, wallet, input.amount, 'manual');
+    const { reference } = await settleLoan(trx, loan, wallet, input.amount, 'manual');
     const updated = await trx<LoanRow>('loans').where({ id: loan.id }).first();
-    return { reference, amount: input.amount, loan: presentLoanDetail(updated as LoanRow) };
+    return { reference, amount: input.amount, loan: { ...presentLoanDetail(updated as LoanRow), ...presentAutoRepay(updated as LoanRow) } };
   });
 }

@@ -19,5 +19,7 @@ export const repaymentSchema = z.object({
   amount: z.number().refine(isValidAmount, 'Amount must be a positive value with at most 2 decimal places'),
 });
 
+export const autoRepaySchema = z.object({ enabled: z.boolean() });
+
 export type ApplyForLoanInput = z.infer<typeof applyForLoanSchema>;
 export type RepaymentInput = z.infer<typeof repaymentSchema>;

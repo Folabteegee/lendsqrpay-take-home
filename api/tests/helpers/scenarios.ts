@@ -53,7 +53,7 @@ export async function resetEverything(): Promise<void> {
   await resetDatabase();
   await db.transaction(async (trx) => {
     await trx.raw('SET FOREIGN_KEY_CHECKS = 0');
-    for (const table of ['late_fee_accruals']) {
+    for (const table of ['late_fee_accruals', 'auto_repay_attempts', 'notifications']) {
       await trx(table).delete();
     }
     await trx.raw('SET FOREIGN_KEY_CHECKS = 1');
