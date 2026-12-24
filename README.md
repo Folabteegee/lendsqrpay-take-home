@@ -73,6 +73,9 @@ certificate of a managed database that requires TLS. For one on a private networ
 
 ## Tests
 
+> GitHub Actions is currently blocked by an account billing lock, so the checks on earlier commits never started. All 99 API
+> and 20 web tests pass locally; the commands are below.
+
 ```bash
 make test
 ```
